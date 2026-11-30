@@ -1,9 +1,24 @@
 import { fetchJson } from '../../lib/apiClient.ts'
 
 export type ChatCitation = {
+  kind?: 'learn' | 'community'
   slug: string
   heading: string
   url: string
+}
+
+export type CitationGroups = {
+  learn: ChatCitation[]
+  community: ChatCitation[]
+}
+
+/** Citations saved before Community search have no kind and are Learn citations. */
+export function groupCitations(citations: ChatCitation[] | undefined): CitationGroups {
+  const groups: CitationGroups = { learn: [], community: [] }
+  for (const citation of citations ?? []) {
+    groups[citation.kind === 'community' ? 'community' : 'learn'].push(citation)
+  }
+  return groups
 }
 
 export type PendingTool = {

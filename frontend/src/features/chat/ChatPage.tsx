@@ -17,10 +17,38 @@ import { useActivePortfolio } from '../portfolio/ActivePortfolioContext.tsx'
 import {
   confirmChatTool,
   createChatSession,
+  groupCitations,
   sendChatMessage,
   type ChatCitation,
   type PendingTool,
 } from './chatApi.ts'
+
+function CitationList({ citations }: { citations?: ChatCitation[] }) {
+  const { learn, community } = groupCitations(citations)
+  const groups = [
+    { label: 'From Learn', items: learn, text: (c: ChatCitation) => `${c.slug}: ${c.heading}` },
+    { label: 'From Community', items: community, text: (c: ChatCitation) => c.heading },
+  ].filter((group) => group.items.length > 0)
+  if (groups.length === 0) return null
+  return (
+    <div className="mt-2 space-y-1">
+      {groups.map((group) => (
+        <div key={group.label} className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-muted-foreground">{group.label}</span>
+          {group.items.map((citation) => (
+            <Link
+              key={`${citation.slug}-${citation.heading}`}
+              to={citation.url}
+              className="rounded border border-border px-2 py-0.5 text-xs text-primary hover:underline"
+            >
+              {group.text(citation)}
+            </Link>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
 
 type ChatBubble = {
   id: string
@@ -179,19 +207,7 @@ export default function ChatPage() {
                 }
               >
                 <p className="whitespace-pre-wrap">{bubble.content}</p>
-                {(bubble.citations?.length ?? 0) > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {bubble.citations?.map((citation) => (
-                      <Link
-                        key={`${citation.slug}-${citation.heading}`}
-                        to={citation.url}
-                        className="rounded border border-border px-2 py-0.5 text-xs text-primary hover:underline"
-                      >
-                        {citation.slug}: {citation.heading}
-                      </Link>
-                    ))}
-                  </div>
-                )}
+                <CitationList citations={bubble.citations} />
                 {(bubble.pendingTools?.length ?? 0) > 0 && (
                   <div className="mt-3 space-y-2">
                     {bubble.pendingTools?.map((tool) => (
