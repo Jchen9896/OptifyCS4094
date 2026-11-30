@@ -11,6 +11,7 @@ from google.genai import types
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.chat.community_index import CommunitySearch
 from app.chat.embeddings import EmbeddingClient
 from app.chat.gemini_client import (
     GeminiChatClient,
@@ -18,7 +19,7 @@ from app.chat.gemini_client import (
     extract_text,
 )
 from app.chat.retriever import KnowledgeRetriever, RetrievedChunk
-from app.chat.tools import READ_TOOLS, WRITE_TOOLS, ToolExecutor, summarize_write_tool
+from app.chat.tools import READ_TOOLS, WRITE_TOOLS, ToolExecutor, community_citations, summarize_write_tool
 from app.core.config import Settings
 from app.models.chat import ChatMessage, ChatPendingTool, ChatSession
 from app.schemas.chat import (
@@ -44,6 +45,7 @@ class ChatService:
         self._retriever = KnowledgeRetriever(
             session, self._embedder, top_k=settings.chat_rag_top_k
         )
+        self._community_search = CommunitySearch(session, self._embedder, settings)
 
     def create_session(self, user_id: uuid.UUID) -> ChatSessionResponse:
         row = ChatSession(user_id=user_id)
@@ -101,11 +103,17 @@ class ChatService:
             if not read_calls:
                 break
 
-            executor = ToolExecutor(self._session, user_id)
+            executor = ToolExecutor(self._session, user_id, self._community_search)
             function_parts: list[types.Part] = []
             for name, args in read_calls:
                 try:
                     result = executor.execute_read(name, args)
+                    if name == "search_community":
+                        for citation in community_citations(result):
+                            key = (citation["slug"], citation["heading"])
+                            if key not in seen:
+                                seen.add(key)
+                                unique_citations.append(ChatCitation(**citation))
                     payload = json.dumps(result, default=str)
                 except Exception as error:  # noqa: BLE001 - surface tool errors to the model
                     payload = json.dumps({"error": str(error)})
