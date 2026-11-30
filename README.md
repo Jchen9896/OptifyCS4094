@@ -58,7 +58,9 @@ docker compose exec api alembic upgrade head
 docker compose exec api python -m app.chat.ingest
 ```
 
-This starts `optify-db` (pgvector Postgres) and `optify-api`. Database files persist in the `optify_pgdata` volume. The ingest command embeds Learn articles into `knowledge_chunks` (re-run after article changes).
+This starts `optify-db` (pgvector Postgres), `optify-api`, and `optify-worker`. Database files persist in the `optify_pgdata` volume. The ingest command embeds Learn articles into `knowledge_chunks` (re-run after article changes).
+
+The worker embeds Community posts and replies so the Assistant can search them (Decision 017). Writes queue a job in `community_embedding_jobs`; the worker picks it up within a few seconds. Migration `20261130_0009` queues all existing posts and replies, so no backfill command is needed. Without `GEMINI_API_KEY` the worker idles and jobs wait; restart it after setting the key (`docker compose restart worker`). Jobs that fail 8 times stay in the table with `last_error`.
 
 If `CREATE EXTENSION vector` fails on an old volume created with plain `postgres:16`, recreate the DB volume once (`docker compose down -v` wipes local DB data) and run upgrade + ingest again.
 
