@@ -48,6 +48,8 @@ Fill in the three Clerk values in the root `.env`:
 
 In the Clerk development dashboard, enable email/password with email verification and Google sign-in. Under Configure → Sessions → Customize session token, set the Claims JSON to `{ "email": "{{user.primary_email_address}}" }` and save. The Clerk secret key is not used. Teammates can use the same three public values in their own ignored root `.env`.
 
+To use optional usernames, open Clerk → User & authentication → Username. Enable username sign-in and allow users to change their username. Keep email/password and Google enabled, and do not require a username at sign-up. In Optify, users can add a username in Settings. Existing users can continue to sign in with email or Google. Username sign-in requires a password on that Clerk account.
+
 For the Assistant (Decision 013), also set `GEMINI_API_KEY` in `.env`.
 
 **2. Start PostgreSQL and FastAPI**

@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { getLearnArticle } from '@/features/learn/articles.ts'
 import { useActivePortfolio } from '@/features/portfolio/ActivePortfolioContext.tsx'
+import { accountLabel } from '@/features/auth/userDisplay.ts'
 import { cn } from '@/lib/utils'
 
 const SIDEBAR_WIDTH_PX = 232
@@ -80,6 +81,7 @@ export default function AppShell() {
   const [section, page] = crumbFor(location.pathname)
   const { activeLabel } = useActivePortfolio()
   const email = user?.primaryEmailAddress?.emailAddress
+  const label = accountLabel(user?.username, email)
   const initials = userInitials(email, user?.firstName)
 
   return (
@@ -157,7 +159,7 @@ export default function AppShell() {
                   <AvatarFallback className="bg-muted text-foreground">{initials}</AvatarFallback>
                 </Avatar>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-foreground">{email ?? 'Signed in'}</p>
+                  <p className="truncate text-sm font-medium text-foreground">{label}</p>
                   <p className="truncate text-xs text-muted-foreground">{activeLabel}</p>
                 </div>
                 <Settings className="size-4 shrink-0 text-muted-foreground" />
@@ -170,7 +172,7 @@ export default function AppShell() {
               className="w-[min(100vw-2rem,16.5rem)] border border-border bg-popover p-1.5 text-popover-foreground shadow-sm"
             >
               <DropdownMenuLabel className="px-2.5 py-2 font-normal">
-                <p className="truncate text-sm font-medium">{email ?? 'Signed in'}</p>
+                  <p className="truncate text-sm font-medium">{label}</p>
                 <p className="truncate text-xs text-muted-foreground">{activeLabel}</p>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
