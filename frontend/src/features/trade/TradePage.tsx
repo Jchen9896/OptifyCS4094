@@ -54,7 +54,9 @@ import {
   type SchwabAccountSummary,
   type SubmittedOrderResult,
 } from './tradeApi.ts'
+import TradeConfirmDialog from './TradeConfirmDialog.tsx'
 import {
+  cashNeeded,
   plannedTradesFromWeights,
   summarizeTrades,
   wholeShares,
@@ -168,6 +170,7 @@ export default function TradePage() {
   const [accountHash, setAccountHash] = useState('')
   const [accountsBusy, setAccountsBusy] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const [submitNote, setSubmitNote] = useState<string | null>(null)
   const [submitResults, setSubmitResults] = useState<SubmittedOrderResult[] | null>(null)
 
@@ -469,7 +472,8 @@ export default function TradePage() {
     setSubmitNote(null)
   }
 
-  async function handleSubmit() {
+  /** Checks the ticket, then asks for confirmation before anything is sent. */
+  function requestSubmit() {
     if (orders.length === 0) {
       setSubmitNote('No orders to submit.')
       return
@@ -495,7 +499,12 @@ export default function TradePage() {
       setSubmitNote('Every order quantity must be a whole number of at least 1 share.')
       return
     }
+    setSubmitNote(null)
+    setConfirmOpen(true)
+  }
 
+  async function sendOrders() {
+    setConfirmOpen(false)
     setSubmitting(true)
     setSubmitNote(null)
     setSubmitResults(null)
@@ -791,7 +800,7 @@ export default function TradePage() {
                 <Button
                   type="button"
                   disabled={submitting || orders.length === 0 || !canRouteLive}
-                  onClick={() => void handleSubmit()}
+                  onClick={requestSubmit}
                 >
                   {submitting
                     ? 'Submitting…'
@@ -951,6 +960,26 @@ export default function TradePage() {
           </CardFooter>
         </Card>
       )}
+
+      <TradeConfirmDialog
+        open={confirmOpen}
+        destination={
+          selectedAccount
+            ? `${brokerageLabel(brokerage)} ${maskAccountNumber(selectedAccount.account_number)}`
+            : brokerageLabel(brokerage)
+        }
+        orderCount={summary.orderCount}
+        buyText={formatMoney(summary.buyNotional)}
+        sellText={formatMoney(summary.sellNotional)}
+        cashNeededText={
+          cashNeeded(summary.buyNotional, summary.sellNotional) > 0
+            ? formatMoney(cashNeeded(summary.buyNotional, summary.sellNotional))
+            : null
+        }
+        busy={submitting}
+        onConfirm={() => void sendOrders()}
+        onCancel={() => setConfirmOpen(false)}
+      />
     </div>
   )
 }
