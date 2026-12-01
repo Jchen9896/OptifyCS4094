@@ -17,6 +17,7 @@ import { Separator } from '@/components/ui/separator'
 import { ApiError } from '@/lib/apiClient'
 import { BROKERAGE_OPTIONS, type BrokerageId } from '../portfolio/brokerageImport.ts'
 import { formatConfiguredAt } from './brokerageConnections.ts'
+import { ThemePreferenceCard } from './ThemePreference.tsx'
 import {
   deleteBrokerageCredentials,
   deleteLocalAccount,
@@ -413,6 +414,8 @@ export default function SettingsPage() {
           )}
         </CardContent>
       </Card>
+
+      <ThemePreferenceCard />
 
       <Card>
         <CardHeader>

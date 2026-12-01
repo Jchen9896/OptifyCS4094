@@ -128,6 +128,8 @@ Inside Compose, the API uses hostname `db` instead of `localhost`. Commit `.env.
 
 ## Save and load portfolios
 
+Each signed-in user can choose Light or Dark in Settings. Clerk saves this display preference for that account. New accounts start in Light mode.
+
 The setup page has Save, Find, and Load controls. Sign-in creates a local user account when that account first uses a saved portfolio.
 Save creates a new portfolio; a name must be unique for that user. Load restores
 the saved allocation, quantities, dates, prices, and analysis settings. Load
