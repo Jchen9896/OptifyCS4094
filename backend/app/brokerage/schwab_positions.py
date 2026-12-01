@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 _TICKER = re.compile(r"^[A-Z][A-Z0-9.\-]{0,14}$")
 _WEIGHT_DIGITS = 4
@@ -22,6 +22,7 @@ class ImportedHolding:
     quote_type: str
     weight_percent: float
     quantity: float
+    market_value: float
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,7 @@ def positions_import_from_payload(payload: object) -> PositionsImport:
             quote_type=quote_type,
             weight_percent=round(market_value / total * 100, _WEIGHT_DIGITS),
             quantity=quantity,
+            market_value=round(market_value, 2),
         )
         for symbol, (name, quote_type, quantity, market_value) in values.items()
     ]
@@ -108,8 +110,6 @@ def positions_import_from_payload(payload: object) -> PositionsImport:
         # Rounding can leave the total off by a hair. Put the difference on the first holding.
         gap = round(100 - sum(row.weight_percent for row in holdings), _WEIGHT_DIGITS)
         first = holdings[0]
-        holdings[0] = ImportedHolding(
-            first.symbol, first.name, first.quote_type, round(first.weight_percent + gap, _WEIGHT_DIGITS), first.quantity
-        )
+        holdings[0] = replace(first, weight_percent=round(first.weight_percent + gap, _WEIGHT_DIGITS))
         notes.append("Used the current market value of the positions as the initial portfolio value.")
     return PositionsImport(initial_capital=round(total, 2), holdings=holdings, notes=notes)

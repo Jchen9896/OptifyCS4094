@@ -34,6 +34,14 @@ def test_long_stocks_and_etfs_become_weighted_holdings():
     assert "market value" in result.notes[-1]
 
 
+def test_each_holding_keeps_its_market_value_so_the_page_can_pick_a_subset():
+    result = positions_import_from_payload(
+        payload(position("AAPL", long=1, value=100.456), position("AAPL", long=2, value=300), position("VTI", long=1, value=50))
+    )
+    assert [(h.symbol, h.market_value) for h in result.holdings] == [("AAPL", 400.46), ("VTI", 50.0)]
+    assert round(sum(h.market_value for h in result.holdings), 2) == result.initial_capital
+
+
 def test_weights_always_total_one_hundred_percent():
     result = positions_import_from_payload(
         payload(*(position(s, long=1, value=100) for s in ("AAA", "BBB", "CCC")))

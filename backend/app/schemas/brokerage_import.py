@@ -9,6 +9,7 @@ class ImportedHoldingResponse(BaseModel):
     quote_type: str
     weight_percent: float
     quantity: float
+    market_value: float
 
 
 class SchwabPortfolioImportResponse(BaseModel):
