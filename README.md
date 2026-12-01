@@ -124,6 +124,14 @@ backend\.venv\Scripts\python scripts\check_db.py
 
 Inside Compose, the API uses hostname `db` instead of `localhost`. Commit `.env.example` only. Keep `.env` local.
 
+## Import brokerage holdings
+
+In **Portfolio manager**, select **Charles Schwab** or **Interactive Brokers**, then click **Import CSV**. Review the draft before you save it. To try Interactive Brokers without an account, use the [fictional sample CSV](frontend/src/features/portfolio/fixtures/ibkr-positions-example.csv). It loads AAPL and MSFT at 60% and 40%, with an initial portfolio value of $850.
+
+For your own Interactive Brokers report, open **Performance & Reports → Flex Queries** in Client Portal. Create an **Activity Flex Query** with only **Open Positions**. Select one account, a period that gives one report date, and **CSV**. Include column headers. Turn off head and trailer records and section codes and line descriptors. Use **Summary** as the level of detail and keep the default date format.
+
+Select **Account ID**, **Report Date**, **Level of Detail**, **Asset Class**, **Currency**, **Side**, **Symbol**, **Quantity**, and **Position Value**. Include **Description** for asset names and **Cost Basis Money** for the initial value. If any imported row lacks a positive cost basis, the importer uses the total market value. It reports skipped positions and imports only long stock and ETF holdings in USD. See the [Interactive Brokers reporting guide](https://www.ibkrguides.com/reportingreference/reportguide/open%20positionsfq.htm).
+
 ## Save and load portfolios
 
 The setup page has Save, Find, and Load controls. Sign-in creates a local user account when that account first uses a saved portfolio.

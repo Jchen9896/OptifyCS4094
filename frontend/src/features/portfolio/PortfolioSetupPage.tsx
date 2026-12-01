@@ -91,7 +91,7 @@ export default function PortfolioSetupPage() {
   const [brokerage, setBrokerage] = useState<BrokerageId>('schwab')
   const csvInputRef = useRef<HTMLInputElement>(null)
   const selectedBrokerage = BROKERAGE_OPTIONS.find((option) => option.id === brokerage)
-  const canImport = selectedBrokerage?.available === true
+  const canImport = selectedBrokerage?.csvImport === true
 
   const disabledSymbols = useMemo(
     () => new Set(holdings.map((holding) => holding.symbol)),
@@ -294,9 +294,9 @@ export default function PortfolioSetupPage() {
                     <SelectItem
                       key={option.id}
                       value={option.id}
-                      disabled={!option.available}
+                      disabled={!option.csvImport}
                     >
-                      {option.available ? option.label : `${option.label} (coming soon)`}
+                      {option.csvImport ? option.label : `${option.label} (coming soon)`}
                     </SelectItem>
                   ))}
                 </SelectContent>
