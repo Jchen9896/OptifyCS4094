@@ -30,7 +30,9 @@ import {
   BROKERAGE_OPTIONS,
   parseBrokeragePositionsCsv,
   type BrokerageId,
+  type BrokerageImportResult,
 } from './brokerageImport.ts'
+import LiveBrokerageImport from './LiveBrokerageImport.tsx'
 import HoldingsTable from './components/HoldingsTable.tsx'
 import PortfolioSwitcher from './components/PortfolioSwitcher.tsx'
 import { createPortfolio, type PortfolioDraft } from './portfolioApi.ts'
@@ -120,6 +122,17 @@ export default function PortfolioSetupPage() {
     )
   }
 
+  function applyImport(imported: BrokerageImportResult) {
+    if (imported.portfolioName) setPortfolioName(imported.portfolioName)
+    if (imported.initialCapital > 0) {
+      setInitialPortfolioValue(String(imported.initialCapital))
+    }
+    setHoldings(imported.holdings)
+    setReferencePrices({})
+    setImportNotes(imported.notes)
+    setImportError(null)
+  }
+
   async function handleBrokerageCsv(file: File) {
     setImportError(null)
     setImportNotes([])
@@ -128,14 +141,7 @@ export default function PortfolioSetupPage() {
         throw new Error('Choose an available brokerage before importing.')
       }
       const text = await file.text()
-      const imported = parseBrokeragePositionsCsv(brokerage, text)
-      if (imported.portfolioName) setPortfolioName(imported.portfolioName)
-      if (imported.initialCapital > 0) {
-        setInitialPortfolioValue(String(imported.initialCapital))
-      }
-      setHoldings(imported.holdings)
-      setReferencePrices({})
-      setImportNotes(imported.notes)
+      applyImport(parseBrokeragePositionsCsv(brokerage, text))
     } catch (caught) {
       setImportError(
         caught instanceof Error ? caught.message : 'Could not import the brokerage CSV file.',
@@ -321,6 +327,9 @@ export default function PortfolioSetupPage() {
                 Import CSV
               </Button>
             </div>
+            {isSignedIn && brokerage === 'schwab' && (
+              <LiveBrokerageImport getToken={getToken} onImported={applyImport} />
+            )}
             {importError && (
               <Alert variant="destructive">
                 <AlertDescription>{importError}</AlertDescription>
