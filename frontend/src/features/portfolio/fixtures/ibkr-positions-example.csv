@@ -1,0 +1,3 @@
+"ClientAccountID","ReportDate","LevelOfDetail","AssetClass","CurrencyPrimary","Side","Symbol","Description","Quantity","PositionValue","CostBasisMoney"
+"U0000000","20261127","SUMMARY","STK","USD","Long","AAPL","Apple, Inc.","2.5","600","500"
+"U0000000","20261127","SUMMARY","STK","USD","Long","MSFT","Microsoft Corp.","1","400","350"

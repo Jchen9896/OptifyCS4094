@@ -27,7 +27,7 @@ const TITLE_PATTERNS = [
 
 const ACCOUNT_NAME_PATTERN = /^(Individual|Joint|Trust|Roth IRA|Traditional IRA|Rollover IRA|Brokerage|Custodial)\b.*$/i
 
-function parseCsvRows(text: string): string[][] {
+export function parseCsvRows(text: string, strict = false): string[][] {
   const rows: string[][] = []
   let row: string[] = []
   let cell = ''
@@ -41,6 +41,9 @@ function parseCsvRows(text: string): string[][] {
         cell += '"'
         index += 1
       } else if (char === '"') {
+        if (strict && next !== undefined && !',\r\n'.includes(next)) {
+          throw new Error('The CSV contains a malformed quoted field.')
+        }
         inQuotes = false
       } else {
         cell += char
@@ -48,10 +51,11 @@ function parseCsvRows(text: string): string[][] {
       continue
     }
     if (char === '"') {
+      if (strict && cell !== '') throw new Error('The CSV contains a malformed quoted field.')
       inQuotes = true
       continue
     }
-    if (char === ',' || char === '\t') {
+    if (char === ',' || (!strict && char === '\t')) {
       row.push(cell.trim())
       cell = ''
       continue
@@ -66,6 +70,7 @@ function parseCsvRows(text: string): string[][] {
     }
     cell += char
   }
+  if (strict && inQuotes) throw new Error('The CSV contains an unclosed quoted field.')
   row.push(cell.trim())
   if (row.some((value) => value.length > 0)) rows.push(row)
   return rows
