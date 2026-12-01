@@ -11,14 +11,17 @@ from google.genai import types
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.chat.community_index import CommunitySearch
 from app.chat.embeddings import EmbeddingClient
 from app.chat.gemini_client import (
     GeminiChatClient,
     extract_function_calls,
     extract_text,
+    model_turn,
+    user_turn,
 )
 from app.chat.retriever import KnowledgeRetriever, RetrievedChunk
-from app.chat.tools import READ_TOOLS, WRITE_TOOLS, ToolExecutor, summarize_write_tool
+from app.chat.tools import READ_TOOLS, WRITE_TOOLS, ToolExecutor, community_citations, summarize_write_tool
 from app.core.config import Settings
 from app.models.chat import ChatMessage, ChatPendingTool, ChatSession
 from app.schemas.chat import (
@@ -44,6 +47,7 @@ class ChatService:
         self._retriever = KnowledgeRetriever(
             session, self._embedder, top_k=settings.chat_rag_top_k
         )
+        self._community_search = CommunitySearch(session, self._embedder, settings)
 
     def create_session(self, user_id: uuid.UUID) -> ChatSessionResponse:
         row = ChatSession(user_id=user_id)
@@ -82,54 +86,44 @@ class ChatService:
         )
         self._session.flush()
 
-        response = self._gemini.generate(history=history, user_message=content, context_block=context)
+        contents = history + [user_turn(context, content)]
+        response = self._gemini.generate(contents)
         pending: list[PendingToolResponse] = []
+        executor = ToolExecutor(self._session, user_id, self._community_search)
         read_round = 0
-        while read_round < 3:
+        while True:
             calls = extract_function_calls(response)
-            if not calls:
-                break
-            read_calls = [(name, args) for name, args in calls if name in READ_TOOLS]
-            write_calls = [(name, args) for name, args in calls if name in WRITE_TOOLS]
             unknown = [name for name, _ in calls if name not in READ_TOOLS and name not in WRITE_TOOLS]
             if unknown:
                 raise HTTPException(status_code=400, detail=f"Unsupported tools: {', '.join(unknown)}")
-
-            for name, args in write_calls:
-                pending.append(self._queue_write(chat.id, user_id, name, args))
-
-            if not read_calls:
+            for name, args in calls:
+                if name in WRITE_TOOLS:
+                    pending.append(self._queue_write(chat.id, user_id, name, args))
+            if read_round >= 3 or not any(name in READ_TOOLS for name, _ in calls):
                 break
 
-            executor = ToolExecutor(self._session, user_id)
+            # Gemini expects one response for every call in the model turn.
             function_parts: list[types.Part] = []
-            for name, args in read_calls:
-                try:
-                    result = executor.execute_read(name, args)
-                    payload = json.dumps(result, default=str)
-                except Exception as error:  # noqa: BLE001 - surface tool errors to the model
-                    payload = json.dumps({"error": str(error)})
+            for name, args in calls:
+                if name in WRITE_TOOLS:
+                    payload = json.dumps({"status": "awaiting user confirmation in the app"})
+                else:
+                    try:
+                        result = executor.execute_read(name, args)
+                        if name == "search_community":
+                            for citation in community_citations(result):
+                                key = (citation["slug"], citation["heading"])
+                                if key not in seen:
+                                    seen.add(key)
+                                    unique_citations.append(ChatCitation(**citation))
+                        payload = json.dumps(result, default=str)
+                    except Exception as error:  # noqa: BLE001 - surface tool errors to the model
+                        payload = json.dumps({"error": str(error)})
                 function_parts.append(
                     types.Part.from_function_response(name=name, response={"result": payload})
                 )
-            response = self._gemini.continue_with_function_responses(
-                history=history + [
-                    types.Content(role="user", parts=[types.Part(text=context)]),
-                    types.Content(
-                        role="model",
-                        parts=[
-                            types.Part.from_function_call(name=name, args=args)
-                            for name, args in read_calls
-                        ],
-                    ),
-                ],
-                function_response_parts=function_parts,
-                context_block=context,
-            )
-            # Capture any additional write proposals from the follow-up turn.
-            for name, args in extract_function_calls(response):
-                if name in WRITE_TOOLS:
-                    pending.append(self._queue_write(chat.id, user_id, name, args))
+            contents = contents + [model_turn(response), types.Content(role="user", parts=function_parts)]
+            response = self._gemini.generate(contents)
             read_round += 1
 
         reply = extract_text(response)

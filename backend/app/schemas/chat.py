@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -13,6 +13,8 @@ class ChatSessionResponse(BaseModel):
 
 
 class ChatCitation(BaseModel):
+    kind: Literal["learn", "community"] = "learn"
+    # For Community citations, slug is the post id and heading is the post title.
     slug: str
     heading: str
     url: str

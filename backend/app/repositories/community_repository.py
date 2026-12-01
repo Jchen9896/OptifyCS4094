@@ -3,10 +3,12 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.community import CommunityCategory, CommunityPost, CommunityReply
+from app.models.community_embedding import CommunityEmbedding, CommunityEmbeddingJob
 from app.models.user import User
 
 
@@ -62,3 +64,48 @@ class CommunityRepository:
 
     def flush(self) -> None:
         self._db.flush()
+
+    def queue_post_embedding(self, post_id: uuid.UUID) -> None:
+        self._queue(insert(CommunityEmbeddingJob).values(post_id=post_id, reply_id=None))
+
+    def queue_reply_embeddings(self, post_id: uuid.UUID, *, reply_id: uuid.UUID | None = None, parent_id: uuid.UUID | None = None, all_replies: bool = False) -> None:
+        """Queue one reply, the live children of parent_id, or every live reply of the post."""
+        query = select(CommunityReply.post_id, CommunityReply.id).where(
+            CommunityReply.post_id == post_id, CommunityReply.deleted_at.is_(None)
+        )
+        if reply_id is not None:
+            query = query.where(CommunityReply.id == reply_id)
+        elif not all_replies:
+            query = query.where(CommunityReply.parent_reply_id == parent_id)
+        self._queue(insert(CommunityEmbeddingJob).from_select(["post_id", "reply_id"], query))
+
+    def remove_reply_embeddings(self, post_id: uuid.UUID, reply_id: uuid.UUID) -> None:
+        """Drop a deleted reply's vectors and job, and requeue its children, whose vectors quote it.
+
+        Jobs are changed before vectors are deleted: those row locks wait for any worker
+        commit in progress, so the vector delete then sees and removes what it wrote.
+        """
+        self._db.execute(
+            delete(CommunityEmbeddingJob).where(CommunityEmbeddingJob.post_id == post_id, CommunityEmbeddingJob.reply_id == reply_id)
+        )
+        self.queue_reply_embeddings(post_id, parent_id=reply_id)
+        children = select(CommunityReply.id).where(CommunityReply.post_id == post_id, CommunityReply.parent_reply_id == reply_id)
+        self._db.execute(
+            delete(CommunityEmbedding).where(
+                CommunityEmbedding.post_id == post_id,
+                or_(CommunityEmbedding.reply_id == reply_id, CommunityEmbedding.reply_id.in_(children)),
+            )
+        )
+
+    def _queue(self, statement) -> None:
+        self._db.execute(
+            statement.on_conflict_do_update(
+                constraint="community_embedding_jobs_target",
+                set_={
+                    "version": CommunityEmbeddingJob.version + 1,
+                    "attempts": 0,
+                    "next_attempt_at": func.now(),
+                    "last_error": None,
+                },
+            )
+        )
