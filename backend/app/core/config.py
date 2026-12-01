@@ -63,7 +63,7 @@ class Settings(BaseSettings):
     chat_embedding_dimensions: int = 768
     chat_pending_tool_ttl_seconds: int = 600
     # Community search for the assistant (Decision 017). Similarity is 1 - cosine distance.
-    community_rag_min_similarity: float = 0.6
+    community_rag_min_similarity: float = 0.65
     community_rag_default_results: int = 5
     community_rag_max_results: int = 8
     community_chunk_words: int = 300

@@ -32,6 +32,6 @@ The tool takes a query, an optional category, and an optional limit (default 5, 
 - Deleted posts and replies leave search at once. Edits reach search after the worker runs, normally within seconds; until then search can return the previous text.
 - Chat history keeps the answers and citations it already gave. A citation to a post deleted later still shows the post title, and its link leads to a missing post. The answer may also quote the deleted text. This is accepted: chat history belongs to the user who asked, and it does not feed future searches.
 - Search depends on the worker and Gemini. Without a key, writes still succeed and jobs wait until the worker restarts with a key.
-- The similarity threshold default (0.6) is a placeholder until it is tuned on real posts.
+- The similarity threshold default is 0.65. On a seeded sample with `gemini-embedding-001` at 768 dimensions, the best match for unrelated questions scored at most 0.58, posts on nearby topics scored 0.63 to 0.70, and the top match for relevant questions scored at least 0.73. Retune it when real posts accumulate.
 - Prompt instructions reduce but do not eliminate prompt injection. Write tools still need explicit user confirmation, which limits the damage to answer text.
 - The tool's category list must match the seeded `community_categories`; a test checks this.
