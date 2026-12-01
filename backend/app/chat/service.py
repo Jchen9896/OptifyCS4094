@@ -11,7 +11,7 @@ from google.genai import types
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.chat.embeddings import EmbeddingClient
+from app.chat.caching_embeddings import create_embedding_client
 from app.chat.gemini_client import (
     GeminiChatClient,
     extract_function_calls,
@@ -39,7 +39,7 @@ class ChatService:
         self._settings = settings
         if not settings.gemini_api_key:
             raise HTTPException(status_code=503, detail="Gemini is not configured (GEMINI_API_KEY).")
-        self._embedder = EmbeddingClient(settings)
+        self._embedder = create_embedding_client(settings)
         self._gemini = GeminiChatClient(settings)
         self._retriever = KnowledgeRetriever(
             session, self._embedder, top_k=settings.chat_rag_top_k

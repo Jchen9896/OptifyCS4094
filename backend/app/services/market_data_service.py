@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.market_data.base import MarketDataProvider, PriceBar
-from app.market_data.yfinance_provider import create_yfinance_provider
+from app.market_data.caching_provider import create_market_data_provider
 from app.repositories.price_repository import PriceRepository
 from app.repositories.stock_repository import StockRepository
 from app.services.history_validation import validate_date_range, validate_price_bars
@@ -112,7 +112,7 @@ class MarketDataService:
 
 def create_market_data_service(settings: Settings, session: Session) -> MarketDataService:
     """Make a MarketDataService with Settings and an injected DB session."""
-    provider = create_yfinance_provider(settings)
+    provider = create_market_data_provider(settings)
     stock_service = StockService(
         provider=provider,
         ticker_pattern=settings.ticker_pattern,

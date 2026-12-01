@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.chat.embeddings import EmbeddingClient
+from app.chat.embeddings import TextEmbedder
 from app.models.knowledge_chunk import KnowledgeChunk
 
 
@@ -27,7 +27,7 @@ class RetrievedChunk:
 class KnowledgeRetriever:
     """Cosine nearest-neighbor lookup over knowledge_chunks."""
 
-    def __init__(self, session: Session, embedder: EmbeddingClient, *, top_k: int) -> None:
+    def __init__(self, session: Session, embedder: TextEmbedder, *, top_k: int) -> None:
         self._session = session
         self._embedder = embedder
         self._top_k = top_k
