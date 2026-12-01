@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
 from cryptography.fernet import Fernet
+from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
@@ -92,6 +93,8 @@ class FakeSchwab:
     def __init__(self) -> None:
         self.orders: list[bytes] = []
         self.refuse_next = 0
+        self.positions = {"securitiesAccount": {"positions": []}}
+        self.position_reads = 0
         self.commit_count = lambda: 0
         self.commits_before_order: list[int] = []
         self.client = httpx.Client(transport=httpx.MockTransport(self._handle))
@@ -99,6 +102,9 @@ class FakeSchwab:
     def _handle(self, request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/accounts/accountNumbers"):
             return httpx.Response(200, json=[{"accountNumber": "9999", "hashValue": "hash-1"}])
+        if request.method == "GET" and request.url.path.endswith("/accounts/hash-1"):
+            self.position_reads += 1
+            return httpx.Response(200, json=self.positions)
         if request.method == "POST" and "/orders" in request.url.path:
             self.commits_before_order.append(self.commit_count())
             if self.refuse_next:
@@ -110,6 +116,16 @@ class FakeSchwab:
         return httpx.Response(500, json={"message": "unexpected"})
 
 
+def build_service(session, settings, schwab):
+    return TradeService(
+        BrokerageCredentialService(BrokerageCredentialRepository(session), settings, schwab.client),
+        OptimizationRunRepository(session),
+        PortfolioRepository(session),
+        TradeSubmissionRepository(session),
+        schwab.client,
+    )
+
+
 def submit(trade_env, legs, *, portfolio_id=None, run_id=None, user_id=None, schwab=None):
     engine, settings, owner_id, (saved_portfolio_id, saved_run_id) = trade_env
     schwab = schwab or FakeSchwab()
@@ -117,13 +133,7 @@ def submit(trade_env, legs, *, portfolio_id=None, run_id=None, user_id=None, sch
         commits = {"count": 0}
         event.listen(session, "after_commit", lambda _s: commits.update(count=commits["count"] + 1))
         schwab.commit_count = lambda: commits["count"]
-        service = TradeService(
-            BrokerageCredentialService(BrokerageCredentialRepository(session), settings, schwab.client),
-            OptimizationRunRepository(session),
-            PortfolioRepository(session),
-            TradeSubmissionRepository(session),
-            schwab.client,
-        )
+        service = build_service(session, settings, schwab)
         body = SubmitSchwabOrdersRequest(
             portfolio_id=portfolio_id or saved_portfolio_id,
             run_id=run_id or saved_run_id,
@@ -246,3 +256,74 @@ def test_each_claim_is_committed_before_its_order_is_sent(trade_env):
     first, second = schwab.commits_before_order
     assert first >= 1
     assert second > first
+
+def _position(symbol, quantity, value, **instrument):
+    return {
+        "instrument": {"symbol": symbol, "assetType": "EQUITY", **instrument},
+        "longQuantity": quantity,
+        "shortQuantity": 0,
+        "marketValue": value,
+    }
+
+
+def import_portfolio(trade_env, positions, account_hash="hash-1"):
+    _, settings, owner_id, _ = trade_env
+    engine = trade_env[0]
+    schwab = FakeSchwab()
+    schwab.positions = positions
+    with Session(engine) as session:
+        try:
+            return build_service(session, settings, schwab).import_schwab_portfolio(owner_id, account_hash), schwab
+        except Exception as error:
+            error.schwab = schwab
+            raise
+
+
+def test_import_builds_a_draft_from_the_account_positions(trade_env):
+    positions = {
+        "securitiesAccount": {
+            "positions": [
+                _position("AAPL", 10, 3000, description="Apple Inc"),
+                _position("MSFT", 5, 1000),
+            ]
+        }
+    }
+    draft, schwab = import_portfolio(trade_env, positions)
+
+    assert draft.portfolio_name == "Schwab ...9999"
+    assert draft.initial_capital == 4000.0
+    assert [(h.symbol, h.name, h.weight_percent, h.quantity) for h in draft.holdings] == [
+        ("AAPL", "Apple Inc", 75.0, 10),
+        ("MSFT", "MSFT", 25.0, 5),
+    ]
+    assert schwab.position_reads == 1
+
+
+def test_import_never_places_an_order_or_saves_a_claim(trade_env):
+    engine = trade_env[0]
+    _, schwab = import_portfolio(trade_env, {"securitiesAccount": {"positions": [_position("AAPL", 1, 100)]}})
+    with Session(engine) as session:
+        assert list(session.scalars(select(TradeSubmission))) == []
+    assert schwab.orders == []
+
+
+def test_import_rejects_an_account_that_is_not_the_users(trade_env):
+    with pytest.raises(HTTPException) as caught:
+        import_portfolio(trade_env, {"securitiesAccount": {"positions": []}}, account_hash="someone-elses")
+    assert caught.value.detail["code"] == "schwab_account_unknown"
+    assert caught.value.schwab.position_reads == 0
+
+
+def test_import_rejects_an_account_with_nothing_to_import(trade_env):
+    option = _position("SPY240621C00500000", 1, 50, assetType="OPTION")
+    with pytest.raises(HTTPException) as caught:
+        import_portfolio(trade_env, {"securitiesAccount": {"positions": [option]}})
+    assert caught.value.status_code == 422
+    assert caught.value.detail["code"] == "schwab_no_importable_positions"
+
+
+def test_import_reports_an_unreadable_schwab_answer(trade_env):
+    with pytest.raises(HTTPException) as caught:
+        import_portfolio(trade_env, {"unexpected": True})
+    assert caught.value.status_code == 502
+    assert caught.value.detail["code"] == "schwab_positions_invalid"
