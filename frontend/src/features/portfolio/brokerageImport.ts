@@ -1,3 +1,4 @@
+import { parseIbkrPositionsCsv } from './ibkrCsv.ts'
 import { parseSchwabPositionsCsv } from './schwabCsv.ts'
 import type { Holding } from './types.ts'
 
@@ -14,13 +15,14 @@ export type BrokerageOption = {
   id: BrokerageId
   label: string
   available: boolean
+  csvImport: boolean
 }
 
 export const BROKERAGE_OPTIONS: BrokerageOption[] = [
-  { id: 'schwab', label: 'Charles Schwab', available: true },
-  { id: 'interactive_brokers', label: 'Interactive Brokers', available: false },
-  { id: 'alpaca', label: 'Alpaca', available: false },
-  { id: 'etrade', label: 'E*TRADE', available: false },
+  { id: 'schwab', label: 'Charles Schwab', available: true, csvImport: true },
+  { id: 'interactive_brokers', label: 'Interactive Brokers', available: false, csvImport: true },
+  { id: 'alpaca', label: 'Alpaca', available: false, csvImport: false },
+  { id: 'etrade', label: 'E*TRADE', available: false, csvImport: false },
 ]
 
 export function parseBrokeragePositionsCsv(
@@ -38,6 +40,7 @@ export function parseBrokeragePositionsCsv(
       }
     }
     case 'interactive_brokers':
+      return parseIbkrPositionsCsv(text)
     case 'alpaca':
     case 'etrade':
       throw new Error('This brokerage import is not available yet.')
