@@ -1,0 +1,13 @@
+# Local HTTPS for the Schwab OAuth callback (Decision 018 note in README).
+# Schwab only sends the browser back to an HTTPS address. This proxy answers
+# on HTTPS and forwards every request to the plain HTTP API container.
+{
+	# Browsers send no server name for an IP address. Use the IP in the certificate.
+	default_sni 127.0.0.1
+}
+
+https://127.0.0.1:8443 {
+	# Caddy makes a local certificate. The browser warns once until you trust it.
+	tls internal
+	reverse_proxy api:8000
+}
