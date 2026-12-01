@@ -2,6 +2,7 @@ export type HealthResponse = {
   status: string
   api: string
   database: string
+  cache?: string
   checked_at: string
 }
 
