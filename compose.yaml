@@ -17,6 +17,25 @@ services:
     volumes:
       - optify_pgdata:/var/lib/postgresql/data
 
+  # Optional cache for Yahoo Finance and Gemini results (Decision 015).
+  # Data is disposable, so Redis keeps it in memory only.
+  redis:
+    image: redis:7-alpine
+    container_name: optify-redis
+    command: >
+      redis-server
+      --save ""
+      --appendonly no
+      --maxmemory ${REDIS_MAXMEMORY:-256mb}
+      --maxmemory-policy allkeys-lru
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   api:
     build:
       context: ./backend
@@ -36,8 +55,12 @@ services:
       GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-gemini-3.5-flash}
       GEMINI_EMBED_MODEL: ${GEMINI_EMBED_MODEL:-gemini-embedding-001}
       CHAT_RAG_TOP_K: ${CHAT_RAG_TOP_K:-6}
+      # Inside Compose, the Redis hostname is the service name `redis`.
+      REDIS_URL: redis://redis:6379/0
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     volumes:
       # Mount source for uvicorn --reload during development.
