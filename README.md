@@ -18,7 +18,8 @@ Agents must not edit `steering_docs/coding-style.md` itself.
 | Service | Development setup | URL |
 | --- | --- | --- |
 | PostgreSQL | Docker Compose container + named volume | localhost:5432 |
-| FastAPI | Docker Compose container, connected to PostgreSQL | http://localhost:8000 |
+| Redis | Docker Compose container, memory only (optional cache) | localhost:6379 |
+| FastAPI | Docker Compose container, connected to PostgreSQL and Redis | http://localhost:8000 |
 | React + Vite | Run locally with `npm run dev` | http://localhost:5173 |
 
 Vite proxies `/api` to FastAPI. After Compose and Vite are running, http://localhost:5173 shows a setup page that reports whether the API and PostgreSQL are reachable.
@@ -50,7 +51,7 @@ In the Clerk development dashboard, enable email/password with email verificatio
 
 For the Assistant (Decision 013), also set `GEMINI_API_KEY` in `.env`.
 
-**2. Start PostgreSQL and FastAPI**
+**2. Start PostgreSQL, Redis, and FastAPI**
 
 ```bash
 docker compose up -d --build
@@ -58,11 +59,11 @@ docker compose exec api alembic upgrade head
 docker compose exec api python -m app.chat.ingest
 ```
 
-This starts `optify-db` (pgvector Postgres) and `optify-api`. Database files persist in the `optify_pgdata` volume. The ingest command embeds Learn articles into `knowledge_chunks` (re-run after article changes).
+This starts `optify-db` (pgvector Postgres), `optify-redis`, and `optify-api`. Database files persist in the `optify_pgdata` volume. Redis caches Yahoo Finance and Gemini results in memory only (Decision 015). If Redis stops, the API calls those services directly. The ingest command embeds Learn articles into `knowledge_chunks` (re-run after article changes).
 
 If `CREATE EXTENSION vector` fails on an old volume created with plain `postgres:16`, recreate the DB volume once (`docker compose down -v` wipes local DB data) and run upgrade + ingest again.
 
-- Health check: http://localhost:8000/api/health
+- Health check: http://localhost:8000/api/health (`cache` shows `reachable`, `unreachable`, or `disabled`)
 - Docs: http://localhost:8000/docs
 
 Compose mounts `backend/app` into the API container and runs uvicorn with `--reload`, so edits under `backend/app/` (routes, services, schemas, models) reload automatically. New route modules still need to be registered in `backend/app/api/router.py` with `include_router(...)`.
@@ -121,8 +122,11 @@ backend\.venv\Scripts\python scripts\check_db.py
 | `CORS_ORIGINS` | Allowed browser origins | `http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:8080` |
 | `API_PORT` | Published FastAPI port | `8000` |
 | `FRONTEND_PORT` | Published demo frontend port | `8080` |
+| `REDIS_URL` | Host-side Redis URL. Empty disables the cache | empty |
+| `REDIS_PORT` / `REDIS_MAXMEMORY` | Published Redis port and memory limit | `6379` / `256mb` |
+| `CACHE_*_TTL_SECONDS` | Cache time to live for ticker data, search, ticker not found, and embeddings | `3600`, `600`, `60`, `86400` |
 
-Inside Compose, the API uses hostname `db` instead of `localhost`. Commit `.env.example` only. Keep `.env` local.
+Inside Compose, the API uses hostnames `db` and `redis` instead of `localhost`. Commit `.env.example` only. Keep `.env` local.
 
 ## Save and load portfolios
 
