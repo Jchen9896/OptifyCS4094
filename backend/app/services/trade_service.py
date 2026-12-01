@@ -10,6 +10,13 @@ from sqlalchemy.orm import Session
 
 from app.brokerage.schwab_trader import list_account_numbers, place_equity_market_order
 from app.core.config import Settings, get_settings
+from app.core.errors import (
+    OptimizationRunNotFoundError,
+    PortfolioNotFoundError,
+    TradeLegNotAllowedError,
+)
+from app.repositories.optimization_run_repository import OptimizationRunRepository
+from app.repositories.portfolio_repository import PortfolioRepository
 from app.schemas.trade import (
     SchwabAccountSummary,
     SubmitSchwabOrdersRequest,
@@ -17,15 +24,20 @@ from app.schemas.trade import (
     SubmittedOrderResult,
 )
 from app.services.brokerage_credential_service import BrokerageCredentialService
+from app.services.trade_plan import PlannedLeg, plan_trade_legs
 
 
 class TradeService:
     def __init__(
         self,
         credentials: BrokerageCredentialService,
+        runs: OptimizationRunRepository,
+        portfolios: PortfolioRepository,
         http_client: httpx.Client | None = None,
     ) -> None:
         self._credentials = credentials
+        self._runs = runs
+        self._portfolios = portfolios
         self._http_client = http_client
 
     def list_schwab_accounts(self, user_id: uuid.UUID) -> list[SchwabAccountSummary]:
@@ -38,6 +50,8 @@ class TradeService:
         user_id: uuid.UUID,
         body: SubmitSchwabOrdersRequest,
     ) -> SubmitSchwabOrdersResponse:
+        # Check every leg before any call to the brokerage. One bad leg rejects all of them.
+        self._require_legs_in_plan(user_id, body)
         accounts = self.list_schwab_accounts(user_id)
         if not accounts:
             raise HTTPException(
@@ -110,6 +124,33 @@ class TradeService:
         )
 
 
+    def _require_legs_in_plan(self, user_id: uuid.UUID, body: SubmitSchwabOrdersRequest) -> None:
+        """Reject any leg that the saved run does not allow, or that is larger than planned."""
+        portfolio = self._portfolios.get_for_user(body.portfolio_id, user_id)
+        if portfolio is None:
+            raise PortfolioNotFoundError()
+        run = self._runs.get_for_portfolio(body.run_id, portfolio.id)
+        if run is None:
+            raise OptimizationRunNotFoundError()
+        allowed = plan_trade_legs(
+            params=run.params,
+            result=run.result,
+            holdings={row.symbol: row.quantity for row in portfolio.holdings},
+            setup_prices=(portfolio.setup or {}).get("reference_prices") or {},
+        )
+        for leg in body.orders:
+            _require_leg_allowed(leg.symbol, leg.side, leg.quantity, allowed.get(leg.symbol))
+
+
+def _require_leg_allowed(symbol: str, side: str, quantity: int, planned: PlannedLeg | None) -> None:
+    if planned is None or planned.side != side:
+        raise TradeLegNotAllowedError(f"{symbol} {side} is not part of this run's plan.")
+    if quantity > planned.quantity:
+        raise TradeLegNotAllowedError(
+            f"{symbol}: {quantity} shares is more than the {planned.quantity} shares the plan allows."
+        )
+
+
 def create_trade_service(
     db: Session,
     settings: Settings | None = None,
@@ -118,4 +159,4 @@ def create_trade_service(
     from app.services.brokerage_credential_service import create_brokerage_credential_service
 
     credentials = create_brokerage_credential_service(db, settings or get_settings(), http_client)
-    return TradeService(credentials, http_client)
+    return TradeService(credentials, OptimizationRunRepository(db), PortfolioRepository(db), http_client)
