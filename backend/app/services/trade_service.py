@@ -17,6 +17,7 @@ from app.core.errors import (
 )
 from app.repositories.optimization_run_repository import OptimizationRunRepository
 from app.repositories.portfolio_repository import PortfolioRepository
+from app.repositories.trade_submission_repository import TradeSubmissionRepository
 from app.schemas.trade import (
     SchwabAccountSummary,
     SubmitSchwabOrdersRequest,
@@ -33,11 +34,13 @@ class TradeService:
         credentials: BrokerageCredentialService,
         runs: OptimizationRunRepository,
         portfolios: PortfolioRepository,
+        submissions: TradeSubmissionRepository,
         http_client: httpx.Client | None = None,
     ) -> None:
         self._credentials = credentials
         self._runs = runs
         self._portfolios = portfolios
+        self._submissions = submissions
         self._http_client = http_client
 
     def list_schwab_accounts(self, user_id: uuid.UUID) -> list[SchwabAccountSummary]:
@@ -80,6 +83,28 @@ class TradeService:
         access_token = self._credentials.ensure_schwab_access_token(user_id)
         results: list[SubmittedOrderResult] = []
         for leg in body.orders:
+            # Save the claim before the order is sent. A second request for the same
+            # run leg finds the claim and cannot place a second order.
+            claim = self._submissions.reserve(
+                user_id=user_id,
+                run_id=body.run_id,
+                account_hash=selected.account_hash,
+                symbol=leg.symbol,
+                side=leg.side,
+                quantity=leg.quantity,
+            )
+            if claim is None:
+                results.append(
+                    SubmittedOrderResult(
+                        symbol=leg.symbol,
+                        side=leg.side,
+                        quantity=leg.quantity,
+                        status="rejected",
+                        order_id=None,
+                        message="This order was already sent for this run and account.",
+                    )
+                )
+                continue
             try:
                 order_id = place_equity_market_order(
                     access_token=access_token,
@@ -89,6 +114,7 @@ class TradeService:
                     quantity=leg.quantity,
                     client=self._http_client,
                 )
+                self._submissions.record_order_id(claim, order_id)
                 results.append(
                     SubmittedOrderResult(
                         symbol=leg.symbol,
@@ -100,6 +126,9 @@ class TradeService:
                     )
                 )
             except HTTPException as exc:
+                # Schwab refused the order, so nothing was placed. Free the leg to try again.
+                # Any other error leaves the claim, because the order may have been placed.
+                self._submissions.release(claim)
                 detail = exc.detail
                 message = "Order rejected by Schwab."
                 if isinstance(detail, dict):
@@ -159,4 +188,10 @@ def create_trade_service(
     from app.services.brokerage_credential_service import create_brokerage_credential_service
 
     credentials = create_brokerage_credential_service(db, settings or get_settings(), http_client)
-    return TradeService(credentials, OptimizationRunRepository(db), PortfolioRepository(db), http_client)
+    return TradeService(
+        credentials,
+        OptimizationRunRepository(db),
+        PortfolioRepository(db),
+        TradeSubmissionRepository(db),
+        http_client,
+    )
