@@ -5,7 +5,7 @@ import re
 from app.core.config import Settings
 from app.core.errors import InvalidSearchQueryError, InvalidTickerFormatError, UnsupportedSecurityError
 from app.market_data.base import MarketDataProvider, StockInfo
-from app.market_data.yfinance_provider import create_yfinance_provider
+from app.market_data.caching_provider import create_market_data_provider
 
 
 class StockService:
@@ -51,7 +51,7 @@ class StockService:
 def create_stock_service(settings: Settings) -> StockService:
     """Make a `StockService` with values from the application settings."""
     return StockService(
-        provider=create_yfinance_provider(settings),
+        provider=create_market_data_provider(settings),
         ticker_pattern=settings.ticker_pattern,
         supported_types=settings.supported_security_type_list,
     )
