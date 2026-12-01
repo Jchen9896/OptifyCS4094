@@ -30,7 +30,18 @@ export function wholeShares(value: number): number {
   return Math.max(0, Math.round(value))
 }
 
-/** Round share deltas to whole shares; zero after rounding collapses to hold. */
+/** Sends sells first so their cash can pay for the buys. Holds go last. */
+const SIDE_SEND_RANK: Record<TradeSide, number> = { sell: 0, buy: 1, hold: 2 }
+
+/** Extra cash an account needs when estimated buys cost more than estimated sells return. */
+export function cashNeeded(buyNotional: number, sellNotional: number): number {
+  return Math.max(0, buyNotional - sellNotional)
+}
+
+/**
+ * Round share deltas to whole shares; zero after rounding collapses to hold.
+ * Trades are sorted by send order: sells, then buys, then holds, largest first.
+ */
 export function plannedTradesFromWeights(input: {
   symbols: string[]
   names: Record<string, string>
@@ -71,7 +82,11 @@ export function plannedTradesFromWeights(input: {
         targetWeight,
       }
     })
-    .sort((a, b) => Math.abs(b.deltaQty) - Math.abs(a.deltaQty))
+    .sort(
+      (a, b) =>
+        SIDE_SEND_RANK[a.side] - SIDE_SEND_RANK[b.side] ||
+        Math.abs(b.deltaQty) - Math.abs(a.deltaQty),
+    )
 }
 
 export function summarizeTrades(trades: PlannedTrade[]): {
