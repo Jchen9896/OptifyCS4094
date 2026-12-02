@@ -95,6 +95,31 @@ docker compose --profile demo up -d --build
 
 Then open http://localhost:8080. Day-to-day UI work should still use Vite on the host for faster hot reload. Both paths read the same root `.env`.
 
+### Optional: connect Charles Schwab (HTTPS callback)
+
+Schwab sends the browser back to `PUBLIC_API_BASE_URL/api/brokerage-credentials/schwab/callback` after you approve access. Schwab accepts only HTTPS for this address, but the API container speaks plain HTTP. Without an HTTPS front, the browser shows `ERR_SSL_PROTOCOL_ERROR` and the app does not save the tokens.
+
+The `schwab` Compose profile adds a small Caddy proxy that answers on HTTPS and forwards to the API. It takes host port 8000, so the plain API moves to port 8001.
+
+1. In the root `.env`, set `API_PORT=8001`. Keep `PUBLIC_API_BASE_URL=https://127.0.0.1:8000` and `FRONTEND_APP_URL=http://127.0.0.1:5173`.
+2. Start the stack with the profile:
+
+   ```bash
+   docker compose --profile schwab up -d
+   ```
+
+3. Start Vite with the proxy pointed at the plain API and bound to `127.0.0.1`, because Schwab returns you to `http://127.0.0.1:5173/settings`. On PowerShell:
+
+   ```powershell
+   $env:API_PROXY_TARGET = "http://127.0.0.1:8001"
+   npm run dev -- --host 127.0.0.1
+   ```
+
+4. In the Schwab Developer Portal, register `https://127.0.0.1:8000/api/brokerage-credentials/schwab/callback` as the callback URL of your app. Settings shows this address.
+5. In Settings, save your App Key and App Secret, then select **Authorize**. After you approve access, the browser warns that the certificate is not trusted. This is expected, because Caddy makes the certificate on your computer. Select **Advanced**, then continue to `127.0.0.1`. Do this quickly, because the Schwab authorization code expires soon. The app then returns you to Settings.
+
+The proxy keeps its certificate authority in the `schwab_caddy_data` volume. Do not remove this volume if you trust the certificate in your system. Orders sent through Trade are real orders (see Decision 018).
+
 ### Optional: host Python venv
 
 You do **not** need a host venv to run the API. Compose builds the API image and installs Python dependencies inside the `optify-api` container.

@@ -34,7 +34,12 @@ export function listSchwabTradeAccounts(token: string): Promise<SchwabAccountSum
 
 export function submitSchwabOrders(
   token: string,
-  body: { account_hash?: string | null; orders: TradeOrderLeg[] },
+  body: {
+    portfolio_id: string
+    run_id: string
+    account_hash?: string | null
+    orders: TradeOrderLeg[]
+  },
 ): Promise<SubmitSchwabOrdersResponse> {
   return fetchJson('/api/trade/schwab/orders', {
     method: 'POST',

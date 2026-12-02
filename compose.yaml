@@ -79,5 +79,21 @@ services:
     depends_on:
       - api
 
+  # Optional HTTPS front for the Schwab OAuth callback (see README, "Connect Schwab").
+  # Set API_PORT=8001 first, because this proxy takes host port 8000.
+  schwab-https:
+    profiles: ["schwab"]
+    image: caddy:2
+    container_name: optify-schwab-https
+    ports:
+      - "${SCHWAB_HTTPS_PORT:-8000}:8443"
+    volumes:
+      - ./deploy/schwab-https/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Keeps the local certificate authority, so a trusted certificate stays trusted.
+      - schwab_caddy_data:/data
+    depends_on:
+      - api
+
 volumes:
   optify_pgdata:
+  schwab_caddy_data:

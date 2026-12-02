@@ -181,7 +181,10 @@ export default function TradePage() {
   }, [getToken])
 
   const routeStatus = routeStatusFor(brokerage, credentials)
-  const canRouteLive = routeStatus === 'ready' && brokerage === 'schwab' && Boolean(accountHash)
+  // The server checks every order against a saved run, so an unsaved analysis cannot be sent.
+  const savedRun = activeId && selectedRunId ? { portfolioId: activeId, runId: selectedRunId } : null
+  const canRouteLive =
+    routeStatus === 'ready' && brokerage === 'schwab' && Boolean(accountHash) && savedRun !== null
   const selectedAccount = accounts.find((row) => row.account_hash === accountHash) ?? null
 
   useEffect(() => {
@@ -478,6 +481,10 @@ export default function TradePage() {
       setSubmitNote('No orders to submit.')
       return
     }
+    if (!savedRun) {
+      setSubmitNote('Orders can only be sent from a saved run. Save this analysis to a portfolio first.')
+      return
+    }
     if (routeStatus === 'coming_soon') {
       setSubmitNote(`${brokerageLabel(brokerage)} order routing is not available yet.`)
       return
@@ -505,12 +512,15 @@ export default function TradePage() {
 
   async function sendOrders() {
     setConfirmOpen(false)
+    if (!savedRun) return
     setSubmitting(true)
     setSubmitNote(null)
     setSubmitResults(null)
     setError(null)
     try {
       const response = await submitSchwabOrders(await token(), {
+        portfolio_id: savedRun.portfolioId,
+        run_id: savedRun.runId,
         account_hash: accountHash,
         orders: orders.map((order) => ({
           symbol: order.symbol,
@@ -806,7 +816,9 @@ export default function TradePage() {
                     ? 'Submitting…'
                     : canRouteLive
                       ? `Submit to ${brokerageLabel(brokerage)}`
-                      : 'Select destination to submit'}
+                      : savedRun
+                        ? 'Select destination to submit'
+                        : 'Save the run to submit'}
                 </Button>
               </div>
             </div>
