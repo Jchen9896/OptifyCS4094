@@ -46,7 +46,8 @@
         "heading": "Historical period",
         "paragraphs": [
           "The start and end dates define which stored daily prices Optify uses. Longer periods usually give more observations, but the range must still be covered by available price history.",
-          "When you run analysis, Optify loads missing prices for that window before it optimizes."
+          "Analysis needs at least 60 trading days that all holdings share, and at least 10 for each holding (for example, 100 days for 10 holdings). With fewer, the run fails and asks for a longer period.",
+          "When you run analysis, Optify loads missing prices for that window before it optimizes. It also loads prices for SPY, an S&P 500 fund, to estimate expected returns."
         ]
       },
       {
@@ -62,37 +63,39 @@
     "title": "Choosing an optimization strategy",
     "summary": "Minimum variance, maximum Sharpe, target return, and target risk.",
     "category": "Concepts",
-    "minutes": 6,
+    "minutes": 7,
     "sections": [
       {
         "heading": "Minimum variance",
         "paragraphs": [
-          "This strategy looks for the allocation with the lowest estimated volatility under your weight rules. It does not chase higher expected return."
+          "This strategy looks for the allocation with the lowest estimated volatility under your weight rules. It does not chase higher expected return.",
+          "Because it does not use expected returns at all, its weights depend only on the volatility of the holdings and how they move together."
         ]
       },
       {
         "heading": "Maximum Sharpe ratio",
         "paragraphs": [
           "Sharpe ratio measures estimated excess return per unit of risk after the risk-free rate. Maximum Sharpe looks for the allocation with the best risk-adjusted estimate under your rules.",
-          "You must enter an assumed annual risk-free rate for this strategy."
+          "This strategy is very sensitive to expected returns: small estimate errors can move most of the money into one or two holdings. A maximum weight per asset limits this. If no allocation is estimated to beat the risk-free rate, the run fails with a clear error."
         ]
       },
       {
         "heading": "Target return",
         "paragraphs": [
-          "Enter a target annual return. Optify looks for the lowest-risk allocation that still reaches that expected return under the weight rules. If no feasible allocation can reach the target, the run fails with a clear error."
+          "Enter a target annual return. Optify looks for the lowest-risk allocation whose expected return is at least the target under the weight rules. A target below the minimum-variance return gives the minimum-variance allocation. If no feasible allocation can reach the target, the run fails with a clear error that suggests the highest reachable return."
         ]
       },
       {
         "heading": "Target risk",
         "paragraphs": [
-          "Enter a target annual volatility. Optify looks for the highest-return allocation that stays at or below that risk under the weight rules. A target below the lowest feasible volatility also fails with a clear error."
+          "Enter a target annual volatility. Optify looks for the highest-return allocation that stays at or below that risk under the weight rules. A target below the lowest feasible volatility also fails with a clear error that suggests the lowest reachable volatility. Sometimes a larger maximum weight lowers it."
         ]
       },
       {
         "heading": "Shared constraints",
         "paragraphs": [
-          "All strategies respect non-negative weights that sum to 100% and your maximum weight per asset. A maximum weight that is too small for the number of holdings can make the problem infeasible."
+          "All strategies respect non-negative weights that sum to 100% and your maximum weight per asset. A maximum weight that is too small for the number of holdings can make the problem infeasible.",
+          "Every run uses the annual risk-free rate you enter: it sets the Sharpe ratio, and expected returns start from it. All strategies use the same expected returns (see How Optify estimates expected returns)."
         ]
       }
     ]
@@ -107,13 +110,13 @@
       {
         "heading": "Expected return",
         "paragraphs": [
-          "Optify reports an annualized expected return estimated from the historical period and the chosen method. Treat it as a period-based estimate, not a promise of future performance."
+          "Optify estimates the annualized expected return of each holding with the Black–Litterman method: a market-based starting point plus some weight on the average return of your period (see How Optify estimates expected returns). The expected return of the portfolio is the weighted average of its holdings. Treat it as an estimate, not a promise of future performance."
         ]
       },
       {
         "heading": "Volatility",
         "paragraphs": [
-          "Volatility is the annualized standard deviation of returns. Higher volatility means larger typical swings. Minimum-variance and target-return strategies care about this number directly."
+          "Volatility is the annualized standard deviation of returns. Higher volatility means larger typical swings. Minimum variance, target return, and target risk use this number directly."
         ]
       },
       {
@@ -182,7 +185,7 @@
       {
         "heading": "Assumptions",
         "paragraphs": [
-          "Each result includes assumption lines such as strategy name, period, and targets. Read those lines before you act on a difference between current and optimized allocations."
+          "Each result includes assumption lines such as strategy name, period, and targets. One line explains how expected returns were estimated and how much weight the history of your period received. Read those lines before you act on a difference between current and optimized allocations."
         ]
       },
       {
@@ -231,7 +234,8 @@
       {
         "heading": "In-sample estimates",
         "paragraphs": [
-          "Optify optimizes and reports metrics on the same historical window you selected. That helps you study how a rule would have behaved on past prices, but it can look better than live results because the rule is fitted to that sample."
+          "Optify optimizes and reports metrics on the same historical window you selected. That helps you study how a rule would have behaved on past prices, but it can look better than live results because the rule is fitted to that sample.",
+          "To limit this, Optify does not use the average returns of the period directly as expected returns. It blends them with a market-based estimate. Volatility and the way holdings move together still come from the period, so results can still look better than live results."
         ]
       },
       {
