@@ -17,6 +17,7 @@ import { Separator } from '@/components/ui/separator'
 import { ApiError } from '@/lib/apiClient'
 import { BROKERAGE_OPTIONS, type BrokerageId } from '../portfolio/brokerageImport.ts'
 import { formatConfiguredAt } from './brokerageConnections.ts'
+import { ThemePreferenceCard } from './ThemePreference.tsx'
 import {
   deleteBrokerageCredentials,
   deleteLocalAccount,
@@ -72,6 +73,14 @@ export default function SettingsPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [exportBusy, setExportBusy] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
+  const [username, setUsername] = useState('')
+  const [usernameBusy, setUsernameBusy] = useState(false)
+  const [usernameError, setUsernameError] = useState<string | null>(null)
+  const [usernameNote, setUsernameNote] = useState<string | null>(null)
+
+  useEffect(() => {
+    setUsername(user?.username ?? '')
+  }, [user?.id, user?.username])
 
   const email = user?.primaryEmailAddress?.emailAddress
   const canDelete = deleteConfirm.trim() === DELETE_CONFIRM_TEXT
@@ -291,6 +300,23 @@ export default function SettingsPage() {
     }
   }
 
+  async function handleSaveUsername() {
+    if (!user) return
+    const next = username.trim()
+    if (!next || next === user.username) return
+    setUsernameBusy(true)
+    setUsernameError(null)
+    setUsernameNote(null)
+    try {
+      await user.update({ username: next })
+      setUsernameNote('Username saved. You can now sign in with it.')
+    } catch (caught) {
+      setUsernameError(clerkErrorMessage(caught, 'Could not save username.'))
+    } finally {
+      setUsernameBusy(false)
+    }
+  }
+
   async function handleDeleteAccount() {
     if (!user || !canDelete) return
     if (!window.confirm('Permanently delete your Optify account and all portfolios?')) return
@@ -346,7 +372,33 @@ export default function SettingsPage() {
           <CardTitle>Account</CardTitle>
           <CardDescription>Signed in as {email ?? 'your Clerk account'}.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
+          <CardContent className="space-y-5">
+          <Field>
+            <FieldLabel htmlFor="settings-username">Username (optional)</FieldLabel>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                id="settings-username"
+                value={username}
+                autoComplete="username"
+                onChange={(event) => {
+                  setUsername(event.target.value)
+                  setUsernameError(null)
+                  setUsernameNote(null)
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={usernameBusy || !username.trim() || username.trim() === user.username}
+                onClick={() => void handleSaveUsername()}
+              >
+                {usernameBusy ? 'Saving…' : 'Save username'}
+              </Button>
+            </div>
+            <FieldDescription>Use this name or your email to sign in. Google sign-in also stays available.</FieldDescription>
+          </Field>
+          {usernameError && <Alert variant="destructive"><AlertDescription>{usernameError}</AlertDescription></Alert>}
+          {usernameNote && <Alert><AlertDescription>{usernameNote}</AlertDescription></Alert>}
           <Button
             type="button"
             variant="outline"
@@ -362,6 +414,8 @@ export default function SettingsPage() {
           )}
         </CardContent>
       </Card>
+
+      <ThemePreferenceCard />
 
       <Card>
         <CardHeader>

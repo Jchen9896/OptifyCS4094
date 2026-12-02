@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '@clerk/react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -13,24 +13,14 @@ import {
 } from '@/components/ui/card'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { ApiError } from '@/lib/apiClient'
 import { ensureHoldingsPrices } from '../history-period/historyApi.ts'
 import RiskSurveyPrompt from '../onboarding/RiskSurveyPrompt.tsx'
 import StockSearch from '../stock-search/components/StockSearch.tsx'
 import type { StockSearchResult } from '../stock-search/stockApi.ts'
 import { useActivePortfolio } from './ActivePortfolioContext.tsx'
-import {
-  BROKERAGE_OPTIONS,
-  parseBrokeragePositionsCsv,
-  type BrokerageId,
-} from './brokerageImport.ts'
+import BrokerageImportCard from './BrokerageImportCard.tsx'
+import type { BrokerageImportResult } from './brokerageImport.ts'
 import HoldingsTable from './components/HoldingsTable.tsx'
 import PortfolioSwitcher from './components/PortfolioSwitcher.tsx'
 import { createPortfolio, type PortfolioDraft } from './portfolioApi.ts'
@@ -86,12 +76,7 @@ export default function PortfolioSetupPage() {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saveNote, setSaveNote] = useState<string | null>(null)
   const [surveyPortfolio, setSurveyPortfolio] = useState<{ id: string; name: string } | null>(null)
-  const [importError, setImportError] = useState<string | null>(null)
   const [importNotes, setImportNotes] = useState<string[]>([])
-  const [brokerage, setBrokerage] = useState<BrokerageId>('schwab')
-  const csvInputRef = useRef<HTMLInputElement>(null)
-  const selectedBrokerage = BROKERAGE_OPTIONS.find((option) => option.id === brokerage)
-  const canImport = selectedBrokerage?.available === true
 
   const disabledSymbols = useMemo(
     () => new Set(holdings.map((holding) => holding.symbol)),
@@ -120,29 +105,14 @@ export default function PortfolioSetupPage() {
     )
   }
 
-  async function handleBrokerageCsv(file: File) {
-    setImportError(null)
-    setImportNotes([])
-    try {
-      if (!canImport) {
-        throw new Error('Choose an available brokerage before importing.')
-      }
-      const text = await file.text()
-      const imported = parseBrokeragePositionsCsv(brokerage, text)
-      if (imported.portfolioName) setPortfolioName(imported.portfolioName)
-      if (imported.initialCapital > 0) {
-        setInitialPortfolioValue(String(imported.initialCapital))
-      }
-      setHoldings(imported.holdings)
-      setReferencePrices({})
-      setImportNotes(imported.notes)
-    } catch (caught) {
-      setImportError(
-        caught instanceof Error ? caught.message : 'Could not import the brokerage CSV file.',
-      )
-    } finally {
-      if (csvInputRef.current) csvInputRef.current.value = ''
+  function applyImport(imported: BrokerageImportResult) {
+    if (imported.portfolioName) setPortfolioName(imported.portfolioName)
+    if (imported.initialCapital > 0) {
+      setInitialPortfolioValue(String(imported.initialCapital))
     }
+    setHoldings(imported.holdings)
+    setReferencePrices({})
+    setImportNotes(imported.notes)
   }
 
   function handleInitialValueChange(value: string) {
@@ -168,7 +138,6 @@ export default function PortfolioSetupPage() {
     })
     setSaveError(null)
     setSaveNote(null)
-    setImportError(null)
     setImportNotes([])
   }
 
@@ -277,69 +246,15 @@ export default function PortfolioSetupPage() {
             label="Portfolio"
             className="w-full max-w-none sm:items-stretch"
           />
-          <div className="min-w-0 space-y-1.5">
-            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-              Import from brokerage (optional)
-            </p>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <Select
-                value={brokerage}
-                onValueChange={(value) => setBrokerage(value as BrokerageId)}
-              >
-                <SelectTrigger className="h-9 min-w-0 flex-1">
-                  <SelectValue placeholder="Choose a brokerage" />
-                </SelectTrigger>
-                <SelectContent>
-                  {BROKERAGE_OPTIONS.map((option) => (
-                    <SelectItem
-                      key={option.id}
-                      value={option.id}
-                      disabled={!option.available}
-                    >
-                      {option.available ? option.label : `${option.label} (coming soon)`}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <input
-                ref={csvInputRef}
-                type="file"
-                accept=".csv,text/csv"
-                className="sr-only"
-                onChange={(event) => {
-                  const file = event.target.files?.[0]
-                  if (file) void handleBrokerageCsv(file)
-                }}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 shrink-0"
-                disabled={!canImport}
-                onClick={() => csvInputRef.current?.click()}
-              >
-                Import CSV
-              </Button>
-            </div>
-            {importError && (
-              <Alert variant="destructive">
-                <AlertDescription>{importError}</AlertDescription>
-              </Alert>
-            )}
-            {importNotes.length > 0 && (
-              <Alert>
-                <AlertDescription>
-                  <ul className="list-disc space-y-1 pl-4">
-                    {importNotes.map((note) => (
-                      <li key={note}>{note}</li>
-                    ))}
-                  </ul>
-                </AlertDescription>
-              </Alert>
-            )}
-          </div>
         </div>
       </div>
+
+      <BrokerageImportCard
+        isSignedIn={Boolean(isSignedIn)}
+        getToken={getToken}
+        notes={importNotes}
+        onImported={applyImport}
+      />
 
       <Card>
         <CardHeader>

@@ -54,7 +54,9 @@ import {
   type SchwabAccountSummary,
   type SubmittedOrderResult,
 } from './tradeApi.ts'
+import TradeConfirmDialog from './TradeConfirmDialog.tsx'
 import {
+  cashNeeded,
   plannedTradesFromWeights,
   summarizeTrades,
   wholeShares,
@@ -168,6 +170,7 @@ export default function TradePage() {
   const [accountHash, setAccountHash] = useState('')
   const [accountsBusy, setAccountsBusy] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const [submitNote, setSubmitNote] = useState<string | null>(null)
   const [submitResults, setSubmitResults] = useState<SubmittedOrderResult[] | null>(null)
 
@@ -178,7 +181,10 @@ export default function TradePage() {
   }, [getToken])
 
   const routeStatus = routeStatusFor(brokerage, credentials)
-  const canRouteLive = routeStatus === 'ready' && brokerage === 'schwab' && Boolean(accountHash)
+  // The server checks every order against a saved run, so an unsaved analysis cannot be sent.
+  const savedRun = activeId && selectedRunId ? { portfolioId: activeId, runId: selectedRunId } : null
+  const canRouteLive =
+    routeStatus === 'ready' && brokerage === 'schwab' && Boolean(accountHash) && savedRun !== null
   const selectedAccount = accounts.find((row) => row.account_hash === accountHash) ?? null
 
   useEffect(() => {
@@ -469,9 +475,14 @@ export default function TradePage() {
     setSubmitNote(null)
   }
 
-  async function handleSubmit() {
+  /** Checks the ticket, then asks for confirmation before anything is sent. */
+  function requestSubmit() {
     if (orders.length === 0) {
       setSubmitNote('No orders to submit.')
+      return
+    }
+    if (!savedRun) {
+      setSubmitNote('Orders can only be sent from a saved run. Save this analysis to a portfolio first.')
       return
     }
     if (routeStatus === 'coming_soon') {
@@ -495,13 +506,21 @@ export default function TradePage() {
       setSubmitNote('Every order quantity must be a whole number of at least 1 share.')
       return
     }
+    setSubmitNote(null)
+    setConfirmOpen(true)
+  }
 
+  async function sendOrders() {
+    setConfirmOpen(false)
+    if (!savedRun) return
     setSubmitting(true)
     setSubmitNote(null)
     setSubmitResults(null)
     setError(null)
     try {
       const response = await submitSchwabOrders(await token(), {
+        portfolio_id: savedRun.portfolioId,
+        run_id: savedRun.runId,
         account_hash: accountHash,
         orders: orders.map((order) => ({
           symbol: order.symbol,
@@ -791,13 +810,15 @@ export default function TradePage() {
                 <Button
                   type="button"
                   disabled={submitting || orders.length === 0 || !canRouteLive}
-                  onClick={() => void handleSubmit()}
+                  onClick={requestSubmit}
                 >
                   {submitting
                     ? 'Submitting…'
                     : canRouteLive
                       ? `Submit to ${brokerageLabel(brokerage)}`
-                      : 'Select destination to submit'}
+                      : savedRun
+                        ? 'Select destination to submit'
+                        : 'Save the run to submit'}
                 </Button>
               </div>
             </div>
@@ -951,6 +972,26 @@ export default function TradePage() {
           </CardFooter>
         </Card>
       )}
+
+      <TradeConfirmDialog
+        open={confirmOpen}
+        destination={
+          selectedAccount
+            ? `${brokerageLabel(brokerage)} ${maskAccountNumber(selectedAccount.account_number)}`
+            : brokerageLabel(brokerage)
+        }
+        orderCount={summary.orderCount}
+        buyText={formatMoney(summary.buyNotional)}
+        sellText={formatMoney(summary.sellNotional)}
+        cashNeededText={
+          cashNeeded(summary.buyNotional, summary.sellNotional) > 0
+            ? formatMoney(cashNeeded(summary.buyNotional, summary.sellNotional))
+            : null
+        }
+        busy={submitting}
+        onConfirm={() => void sendOrders()}
+        onCancel={() => setConfirmOpen(false)}
+      />
     </div>
   )
 }

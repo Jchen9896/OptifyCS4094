@@ -1,8 +1,16 @@
 """Gemini embedding client for knowledge ingest and retrieval."""
 
+from typing import Protocol
+
 from google import genai
 
 from app.core.config import Settings
+
+
+class TextEmbedder(Protocol):
+    """Anything that turns one text into one embedding vector."""
+
+    def embed(self, text: str) -> list[float]: ...
 
 
 class EmbeddingClient:

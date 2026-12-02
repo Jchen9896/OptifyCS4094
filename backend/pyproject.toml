@@ -21,6 +21,8 @@ dependencies = [
     "cvxpy>=1.5",
     "google-genai>=1.0.0",
     "pgvector>=0.3.0",
+    "redis>=5.0",
+    "fakeredis>=2.20",
 ]
 
 [tool.setuptools.packages.find]

@@ -207,6 +207,13 @@ class RiskProfileNotFoundError(AppError):
         )
 
 
+class TradeLegNotAllowedError(AppError):
+    """A trade order is not part of the saved run's plan, or it is larger than the plan."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, code="trade_leg_not_allowed", status_code=422)
+
+
 class OptimizationRunNotFoundError(AppError):
     """No optimization run exists for this id and owner."""
 

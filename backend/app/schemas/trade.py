@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class SchwabAccountSummary(BaseModel):
@@ -34,8 +35,19 @@ class TradeOrderLeg(BaseModel):
 
 
 class SubmitSchwabOrdersRequest(BaseModel):
+    """Orders for one saved run. The server checks every leg against that run's plan."""
+
+    portfolio_id: uuid.UUID
+    run_id: uuid.UUID
     account_hash: str | None = None
     orders: list[TradeOrderLeg] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def one_leg_for_each_symbol(self) -> "SubmitSchwabOrdersRequest":
+        symbols = [leg.symbol for leg in self.orders]
+        if len(symbols) != len(set(symbols)):
+            raise ValueError("send one order for each symbol")
+        return self
 
 
 class SubmittedOrderResult(BaseModel):

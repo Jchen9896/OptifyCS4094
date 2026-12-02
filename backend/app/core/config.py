@@ -74,6 +74,15 @@ class Settings(BaseSettings):
     community_worker_lease_seconds: int = 120
     community_worker_backoff_base_seconds: int = 30
     community_worker_max_attempts: int = 8
+    # Optional Redis cache (Decision 015). Empty URL disables the cache.
+    redis_url: str = ""
+    cache_key_prefix: str = "optify:"
+    # A slow Redis must not slow requests; after this, the call goes to the source.
+    cache_socket_timeout_seconds: float = 0.5
+    cache_stock_info_ttl_seconds: int = 3_600
+    cache_search_ttl_seconds: int = 600
+    cache_not_found_ttl_seconds: int = 60
+    cache_embedding_ttl_seconds: int = 86_400
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),
