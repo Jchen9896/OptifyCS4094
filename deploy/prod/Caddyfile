@@ -1,0 +1,9 @@
+# Public HTTPS entry point for the production stack (Decision 020).
+# Caddy gets and renews the certificate for DOMAIN from Let's Encrypt.
+# It needs ports 80 and 443 open to the internet.
+# Everything goes to the frontend container. nginx there forwards /api/ to the API.
+
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy frontend:80
+}
