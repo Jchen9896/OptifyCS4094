@@ -10,6 +10,14 @@ from sqlalchemy.orm import Session
 
 from app.brokerage.schwab_trader import list_account_numbers, place_equity_market_order
 from app.core.config import Settings, get_settings
+from app.core.errors import (
+    OptimizationRunNotFoundError,
+    PortfolioNotFoundError,
+    TradeLegNotAllowedError,
+)
+from app.repositories.optimization_run_repository import OptimizationRunRepository
+from app.repositories.portfolio_repository import PortfolioRepository
+from app.repositories.trade_submission_repository import TradeSubmissionRepository
 from app.schemas.trade import (
     SchwabAccountSummary,
     SubmitSchwabOrdersRequest,
@@ -17,15 +25,22 @@ from app.schemas.trade import (
     SubmittedOrderResult,
 )
 from app.services.brokerage_credential_service import BrokerageCredentialService
+from app.services.trade_plan import PlannedLeg, plan_trade_legs
 
 
 class TradeService:
     def __init__(
         self,
         credentials: BrokerageCredentialService,
+        runs: OptimizationRunRepository,
+        portfolios: PortfolioRepository,
+        submissions: TradeSubmissionRepository,
         http_client: httpx.Client | None = None,
     ) -> None:
         self._credentials = credentials
+        self._runs = runs
+        self._portfolios = portfolios
+        self._submissions = submissions
         self._http_client = http_client
 
     def list_schwab_accounts(self, user_id: uuid.UUID) -> list[SchwabAccountSummary]:
@@ -38,6 +53,8 @@ class TradeService:
         user_id: uuid.UUID,
         body: SubmitSchwabOrdersRequest,
     ) -> SubmitSchwabOrdersResponse:
+        # Check every leg before any call to the brokerage. One bad leg rejects all of them.
+        self._require_legs_in_plan(user_id, body)
         accounts = self.list_schwab_accounts(user_id)
         if not accounts:
             raise HTTPException(
@@ -66,6 +83,28 @@ class TradeService:
         access_token = self._credentials.ensure_schwab_access_token(user_id)
         results: list[SubmittedOrderResult] = []
         for leg in body.orders:
+            # Save the claim before the order is sent. A second request for the same
+            # run leg finds the claim and cannot place a second order.
+            claim = self._submissions.reserve(
+                user_id=user_id,
+                run_id=body.run_id,
+                account_hash=selected.account_hash,
+                symbol=leg.symbol,
+                side=leg.side,
+                quantity=leg.quantity,
+            )
+            if claim is None:
+                results.append(
+                    SubmittedOrderResult(
+                        symbol=leg.symbol,
+                        side=leg.side,
+                        quantity=leg.quantity,
+                        status="rejected",
+                        order_id=None,
+                        message="This order was already sent for this run and account.",
+                    )
+                )
+                continue
             try:
                 order_id = place_equity_market_order(
                     access_token=access_token,
@@ -75,6 +114,7 @@ class TradeService:
                     quantity=leg.quantity,
                     client=self._http_client,
                 )
+                self._submissions.record_order_id(claim, order_id)
                 results.append(
                     SubmittedOrderResult(
                         symbol=leg.symbol,
@@ -86,6 +126,9 @@ class TradeService:
                     )
                 )
             except HTTPException as exc:
+                # Schwab refused the order, so nothing was placed. Free the leg to try again.
+                # Any other error leaves the claim, because the order may have been placed.
+                self._submissions.release(claim)
                 detail = exc.detail
                 message = "Order rejected by Schwab."
                 if isinstance(detail, dict):
@@ -110,6 +153,33 @@ class TradeService:
         )
 
 
+    def _require_legs_in_plan(self, user_id: uuid.UUID, body: SubmitSchwabOrdersRequest) -> None:
+        """Reject any leg that the saved run does not allow, or that is larger than planned."""
+        portfolio = self._portfolios.get_for_user(body.portfolio_id, user_id)
+        if portfolio is None:
+            raise PortfolioNotFoundError()
+        run = self._runs.get_for_portfolio(body.run_id, portfolio.id)
+        if run is None:
+            raise OptimizationRunNotFoundError()
+        allowed = plan_trade_legs(
+            params=run.params,
+            result=run.result,
+            holdings={row.symbol: row.quantity for row in portfolio.holdings},
+            setup_prices=(portfolio.setup or {}).get("reference_prices") or {},
+        )
+        for leg in body.orders:
+            _require_leg_allowed(leg.symbol, leg.side, leg.quantity, allowed.get(leg.symbol))
+
+
+def _require_leg_allowed(symbol: str, side: str, quantity: int, planned: PlannedLeg | None) -> None:
+    if planned is None or planned.side != side:
+        raise TradeLegNotAllowedError(f"{symbol} {side} is not part of this run's plan.")
+    if quantity > planned.quantity:
+        raise TradeLegNotAllowedError(
+            f"{symbol}: {quantity} shares is more than the {planned.quantity} shares the plan allows."
+        )
+
+
 def create_trade_service(
     db: Session,
     settings: Settings | None = None,
@@ -118,4 +188,10 @@ def create_trade_service(
     from app.services.brokerage_credential_service import create_brokerage_credential_service
 
     credentials = create_brokerage_credential_service(db, settings or get_settings(), http_client)
-    return TradeService(credentials, http_client)
+    return TradeService(
+        credentials,
+        OptimizationRunRepository(db),
+        PortfolioRepository(db),
+        TradeSubmissionRepository(db),
+        http_client,
+    )
