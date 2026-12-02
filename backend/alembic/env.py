@@ -17,6 +17,7 @@ from app.models import portfolio_position as _portfolio_position  # noqa: F401
 from app.models import portfolio_risk_profile as _portfolio_risk_profile  # noqa: F401
 from app.models import price_history as _price_history  # noqa: F401
 from app.models import stock as _stock  # noqa: F401
+from app.models import trade_submission as _trade_submission  # noqa: F401
 from app.models import user as _user  # noqa: F401
 
 config = context.config

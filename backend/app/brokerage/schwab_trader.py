@@ -60,6 +60,41 @@ def list_account_numbers(
     return rows
 
 
+def fetch_account_positions(
+    *,
+    access_token: str,
+    account_hash: str,
+    client: httpx.Client | None = None,
+) -> Any:
+    """Read one account with its positions. This call only reads. It never places an order."""
+    own_client = client is None
+    http = client or httpx.Client(timeout=30.0)
+    try:
+        response = http.get(
+            f"{SCHWAB_TRADER_BASE}/accounts/{account_hash}",
+            params={"fields": "positions"},
+            headers=_auth_headers(access_token),
+        )
+    finally:
+        if own_client:
+            http.close()
+    if response.status_code >= 400:
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "code": "schwab_positions_failed",
+                "message": f"Schwab positions lookup failed ({response.status_code}).",
+            },
+        )
+    try:
+        return response.json()
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "schwab_positions_invalid", "message": "Schwab sent positions that are not JSON."},
+        ) from exc
+
+
 def equity_market_order_body(
     *,
     symbol: str,
