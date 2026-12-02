@@ -126,6 +126,47 @@
     ]
   },
   {
+    "slug": "expected-returns",
+    "title": "How Optify estimates expected returns",
+    "summary": "Why past averages mislead, and how Black–Litterman starts from the market instead.",
+    "category": "Concepts",
+    "minutes": 5,
+    "sections": [
+      {
+        "heading": "Why past averages are not enough",
+        "paragraphs": [
+          "The simplest estimate of expected return is the average return of a holding over your period. Over a short period, that average is mostly luck. With one year of data, a stock that swings 30% a year can easily show an average that is 30 percentage points away from its long-run return.",
+          "Optimizers take expected returns at face value. With raw averages, they tend to put most of the money in whatever happened to do best in that period."
+        ]
+      },
+      {
+        "heading": "Starting from the market",
+        "paragraphs": [
+          "Optify starts each holding at the risk-free rate plus its beta times a 5% equity risk premium, which is the extra yearly return expected from U.S. stocks. Beta measures how much a holding moves with the S&P 500: 1 moves with it, 0 has no link. With a 4% risk-free rate, a stock with a beta of 1.2 starts at 4% + 1.2 × 5% = 10%.",
+          "Optify measures beta against SPY, an S&P 500 fund, over your period and loads its prices on its own. You do not need to add SPY to your portfolio."
+        ]
+      },
+      {
+        "heading": "Blending in your period",
+        "paragraphs": [
+          "Optify then blends in the average return of each holding over your period. Longer periods earn more trust: history gets about 5% of the weight for 1 year, 13% for 3 years, and 33% for 10 years. This blend is called the Black–Litterman method, and the assumptions of each result show how much weight history received."
+        ]
+      },
+      {
+        "heading": "What changes in your results",
+        "paragraphs": [
+          "Expected returns are less extreme, so allocations are usually more diversified and change less when you move the dates. Volatility still comes from your period. Minimum variance does not use expected returns, so its weights do not change."
+        ]
+      },
+      {
+        "heading": "Limits",
+        "paragraphs": [
+          "The method rewards only movement with the U.S. stock market. Bonds, gold, and foreign stocks can get low estimates. Stocks that trade in Tokyo or other distant markets can get very low ones, because those markets close before the U.S. market opens. The 5% premium is fixed and does not follow market conditions."
+        ]
+      }
+    ]
+  },
+  {
     "slug": "reading-the-dashboard",
     "title": "Reading the dashboard",
     "summary": "Weights, metrics, and capital paths after a successful analysis.",
