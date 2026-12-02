@@ -8,7 +8,12 @@ import httpx
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app.brokerage.schwab_trader import list_account_numbers, place_equity_market_order
+from app.brokerage.schwab_positions import positions_import_from_payload
+from app.brokerage.schwab_trader import (
+    fetch_account_positions,
+    list_account_numbers,
+    place_equity_market_order,
+)
 from app.core.config import Settings, get_settings
 from app.core.errors import (
     OptimizationRunNotFoundError,
@@ -18,6 +23,7 @@ from app.core.errors import (
 from app.repositories.optimization_run_repository import OptimizationRunRepository
 from app.repositories.portfolio_repository import PortfolioRepository
 from app.repositories.trade_submission_repository import TradeSubmissionRepository
+from app.schemas.brokerage_import import ImportedHoldingResponse, SchwabPortfolioImportResponse
 from app.schemas.trade import (
     SchwabAccountSummary,
     SubmitSchwabOrdersRequest,
@@ -47,6 +53,47 @@ class TradeService:
         token = self._credentials.ensure_schwab_access_token(user_id)
         rows = list_account_numbers(access_token=token, client=self._http_client)
         return [SchwabAccountSummary(**row) for row in rows]
+
+    def import_schwab_portfolio(self, user_id: uuid.UUID, account_hash: str) -> SchwabPortfolioImportResponse:
+        """Read one of the user's Schwab accounts and return a portfolio draft. This only reads."""
+        selected = next(
+            (row for row in self.list_schwab_accounts(user_id) if row.account_hash == account_hash),
+            None,
+        )
+        if selected is None:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "schwab_account_unknown",
+                    "message": "The selected Schwab account hash is not available for this user.",
+                },
+            )
+        payload = fetch_account_positions(
+            access_token=self._credentials.ensure_schwab_access_token(user_id),
+            account_hash=selected.account_hash,
+            client=self._http_client,
+        )
+        try:
+            draft = positions_import_from_payload(payload)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail={"code": "schwab_positions_invalid", "message": str(exc)},
+            ) from exc
+        if not draft.holdings:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "schwab_no_importable_positions",
+                    "message": "This account has no long stock or ETF positions to import.",
+                },
+            )
+        return SchwabPortfolioImportResponse(
+            portfolio_name=f"Schwab ...{selected.account_number[-4:]}",
+            initial_capital=draft.initial_capital,
+            holdings=[ImportedHoldingResponse(**vars(row)) for row in draft.holdings],
+            notes=draft.notes,
+        )
 
     def submit_schwab_orders(
         self,
