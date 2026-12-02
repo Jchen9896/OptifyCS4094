@@ -41,7 +41,9 @@ class CommunityService:
     def create_post(self, principal: CommunityPrincipal, request: PostCreate) -> PostResponse:
         self._actor(principal)
         row = CommunityPost(author_id=principal.user_id, title=request.title.strip(), body=request.body.strip(), category=request.category)
-        return self._post(self._repository.save(row), principal.user_id)
+        self._repository.save(row)
+        self._repository.queue_post_embedding(row.id)
+        return self._post(row, principal.user_id)
 
     def update_post(self, post_id: uuid.UUID, principal: CommunityPrincipal, request: PostUpdate) -> PostResponse:
         self._actor(principal)
@@ -55,6 +57,9 @@ class CommunityService:
                 setattr(row, field, value.strip() if isinstance(value, str) else value)
         row.edited_at = datetime.now(timezone.utc)
         self._repository.flush()
+        # Reply chunks quote the post title, and top-level replies quote its body.
+        self._repository.queue_post_embedding(row.id)
+        self._repository.queue_reply_embeddings(row.id, all_replies=True)
         return self._post(row, principal.user_id)
 
     def delete_post(self, post_id: uuid.UUID, principal: CommunityPrincipal) -> None:
@@ -83,7 +88,9 @@ class CommunityService:
         if request.parent_reply_id is not None and self._repository.reply(post_id, request.parent_reply_id) is None:
             raise CommunityNotFoundError()
         row = CommunityReply(post_id=post_id, parent_reply_id=request.parent_reply_id, author_id=principal.user_id, body=request.body.strip())
-        return self._reply(self._repository.save(row), principal.user_id)
+        self._repository.save(row)
+        self._repository.queue_reply_embeddings(post_id, reply_id=row.id)
+        return self._reply(row, principal.user_id)
 
     def update_reply(self, post_id: uuid.UUID, reply_id: uuid.UUID, principal: CommunityPrincipal, request: ReplyUpdate) -> ReplyResponse:
         self._actor(principal)
@@ -96,6 +103,8 @@ class CommunityService:
         row.body = request.body.strip()
         row.edited_at = datetime.now(timezone.utc)
         self._repository.flush()
+        self._repository.queue_reply_embeddings(post_id, reply_id=row.id)
+        self._repository.queue_reply_embeddings(post_id, parent_id=row.id)
         return self._reply(row, principal.user_id)
 
     def delete_reply(self, post_id: uuid.UUID, reply_id: uuid.UUID, principal: CommunityPrincipal) -> None:
@@ -108,6 +117,7 @@ class CommunityService:
             row.body = None
             row.deleted_at = datetime.now(timezone.utc)
             self._repository.flush()
+            self._repository.remove_reply_embeddings(post_id, reply_id)
 
     def _actor(self, principal: CommunityPrincipal) -> User:
         user = self._repository.lock_user(principal.user_id)

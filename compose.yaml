@@ -66,6 +66,23 @@ services:
       # Mount source for uvicorn --reload during development.
       - ./backend/app:/app/app
 
+  # Embeds queued Community posts and replies for Assistant search (Decision 017).
+  worker:
+    build:
+      context: ./backend
+    container_name: optify-worker
+    command: ["python", "-m", "app.chat.community_worker"]
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-optify}:${POSTGRES_PASSWORD:-optify}@db:5432/${POSTGRES_DB:-optify}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_EMBED_MODEL: ${GEMINI_EMBED_MODEL:-gemini-embedding-001}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend/app:/app/app
+    restart: unless-stopped
+
   # Optional full-stack demo: docker compose --profile demo up -d --build
   frontend:
     profiles: ["demo"]

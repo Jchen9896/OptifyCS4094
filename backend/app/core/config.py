@@ -62,6 +62,18 @@ class Settings(BaseSettings):
     # gemini-embedding-001 supports Matryoshka dims; we store 768.
     chat_embedding_dimensions: int = 768
     chat_pending_tool_ttl_seconds: int = 600
+    # Community search for the assistant (Decision 017). Similarity is 1 - cosine distance.
+    community_rag_min_similarity: float = 0.65
+    community_rag_default_results: int = 5
+    community_rag_max_results: int = 8
+    community_chunk_words: int = 300
+    community_parent_excerpt_words: int = 60
+    # The Community embedding worker retries with base * 2^attempts seconds of backoff.
+    community_worker_poll_seconds: float = 5.0
+    community_worker_batch_size: int = 10
+    community_worker_lease_seconds: int = 120
+    community_worker_backoff_base_seconds: int = 30
+    community_worker_max_attempts: int = 8
     # Optional Redis cache (Decision 015). Empty URL disables the cache.
     redis_url: str = ""
     cache_key_prefix: str = "optify:"
